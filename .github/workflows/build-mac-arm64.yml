@@ -10,8 +10,43 @@ permissions:
   contents: read
 
 jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        shell: bash
+        env:
+          GIT_TERMINAL_PROMPT: "0"
+        run: |
+          set -euo pipefail
+          git init .
+          git remote add origin "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}.git"
+          git fetch --no-tags --depth=1 origin "${GITHUB_SHA}"
+          git sparse-checkout set --no-cone '/*' '!/.repos/'
+          git checkout --detach FETCH_HEAD
+
+      - name: Setup Vite+
+        uses: voidzero-dev/setup-vp@250f29ce396baf5e8f24498e17c0dfdebabc26eb
+        with:
+          node-version-file: package.json
+          cache: true
+          run-install: false
+
+      - name: Install dependencies
+        run: vp install --filter=t3... --filter=@t3tools/web... --filter=@t3tools/desktop... --filter=@t3tools/scripts...
+
+      - name: Generate web i18n catalogs
+        run: cd apps/web && vp run i18n:generate
+
+      - name: Test account model activity logic
+        run: vp test run packages/client-runtime/src/state/accountModelActivity.test.ts
+
+      - name: Check changed files
+        run: vp run check packages/client-runtime/package.json packages/client-runtime/src/state/accountModelActivity.ts packages/client-runtime/src/state/accountModelActivity.test.ts apps/web/src/components/chat/SubagentAccountMatrix.tsx apps/web/src/components/chat/ThreadSubagentsPanel.tsx
+
   build-mac-arm64:
-    runs-on: macos-latest
+    runs-on: macos-15
     timeout-minutes: 45
     steps:
       - name: Checkout
@@ -41,12 +76,6 @@ jobs:
 
       - name: Generate web i18n catalogs
         run: cd apps/web && vp run i18n:generate
-
-      - name: Test account model activity logic
-        run: vp test run packages/client-runtime/src/state/accountModelActivity.test.ts
-
-      - name: Check changed files
-        run: vp run check packages/client-runtime/package.json packages/client-runtime/src/state/accountModelActivity.ts packages/client-runtime/src/state/accountModelActivity.test.ts apps/web/src/components/chat/SubagentAccountMatrix.tsx apps/web/src/components/chat/ThreadSubagentsPanel.tsx
 
       - name: Build macOS arm64 DMG (unsigned)
         run: vp run dist:desktop:artifact --platform mac --target dmg --arch arm64
