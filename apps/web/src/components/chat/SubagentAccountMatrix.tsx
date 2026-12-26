@@ -637,7 +637,7 @@ export function SubagentAccountMatrix(props: {
             {autoFollow && !manualOverride ? (
               <T>Auto-follow on (switches to active account)</T>
             ) : manualOverride ? (
-              <T>Auto-follow paused by manual tab selection — click to resume</T>
+              <T>Auto-follow paused by manual tab selection. Click to resume.</T>
             ) : (
               <T>Auto-follow off</T>
             )}
@@ -711,7 +711,7 @@ export function SubagentAccountMatrix(props: {
               {visibleRows.length === 0 ? (
                 <div className="px-2.5 py-3 text-center text-2xs text-muted-foreground">
                   {activeAccount === null ? (
-                    <T>No active models yet — pick an account tab to browse all models.</T>
+                    <T>No active models yet. Pick an account tab to browse all models.</T>
                   ) : (
                     <T>No models reported for this account.</T>
                   )}

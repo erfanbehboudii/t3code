@@ -948,7 +948,10 @@ function EnabledThreadSubagentsPanel({ threadRef }: { readonly threadRef: Scoped
   }
   const activeParentRun = projection ? resolveActiveThreadRun(projection) : null;
   const parentStatus = mapParentRunStatus(
-    activeParentRun?.status ?? currentShell?.activityRunStatus ?? currentShell?.status ?? null,
+    activeParentRun?.status ??
+      currentShell?.source.activityRunStatus ??
+      currentShell?.source.status ??
+      null,
   );
   const accountActivity = deriveAccountModelActivity({
     environmentId,
@@ -960,8 +963,8 @@ function EnabledThreadSubagentsPanel({ threadRef }: { readonly threadRef: Scoped
     parentStatus,
     parentUpdatedAt:
       activeParentRun?.startedAt ??
-      currentShell?.activityRunStartedAt ??
-      currentShell?.updatedAt ??
+      currentShell?.source.activityRunStartedAt ??
+      currentShell?.source.updatedAt ??
       null,
   });
   const filteredRows = selectedFilter
