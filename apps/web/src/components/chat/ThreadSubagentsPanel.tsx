@@ -1,3 +1,11 @@
+import {
+  deriveAccountModelActivity,
+  filterRowsKeepingAncestors,
+  isSameModelFilter,
+  mapParentRunStatus,
+  matchesModelFilter,
+  type ModelFilterKey,
+} from "@t3tools/client-runtime/state/account-model-activity";
 import { useAtomValue } from "@effect/atom-react";
 import { textDirection } from "~/textDirection";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
@@ -24,6 +32,7 @@ import {
   deriveThreadSubagentsOverview,
   type ThreadSubagentOverviewRow,
 } from "@t3tools/client-runtime/state/thread-subagents";
+import { resolveActiveThreadRun } from "@t3tools/client-runtime/state/thread-workflows";
 import { subagentRequest, threadFamilyRead } from "@t3tools/client-runtime/state/threads";
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
@@ -50,6 +59,7 @@ import { createContext, Fragment, use, useState, type ReactNode } from "react";
 
 import { RelativeTime } from "~/components/RelativeTime";
 import { useSideThreadTrigger } from "~/hooks/useSideThreadTrigger";
+import { useStableCallback } from "~/hooks/useStableCallback";
 import { openSideThread } from "~/lib/sideChatPane";
 import { cn } from "~/lib/utils";
 import { requestWorkspaceFocus } from "~/lib/workspaceFocus";
@@ -87,6 +97,7 @@ import { Spinner } from "../ui/spinner";
 import { toastManager } from "../ui/toast";
 import { Tooltip, TooltipPopup, TooltipProvider, TooltipTrigger } from "../ui/tooltip";
 import { AgentElapsed, WorkflowMemberElapsed } from "./AgentElapsed";
+import { SubagentAccountMatrix } from "./SubagentAccountMatrix";
 import { SubagentTooltipContent } from "./SubagentTooltipContent";
 import { phaseElapsed } from "./ThreadLineageWorkflowRow";
 import { ThreadRelationshipIcon, threadRelationshipStatusLabel } from "./ThreadRelationshipIcon";
@@ -902,6 +913,7 @@ function EnabledThreadSubagentsPanel({ threadRef }: { readonly threadRef: Scoped
     () => new Map(),
   );
   const [scrollElement, setScrollElement] = useState<HTMLElement | null>(null);
+  const [selectedFilter, setSelectedFilter] = useState<ModelFilterKey | null>(null);
 
   const currentThread = projection?.thread ?? currentShell?.source ?? null;
   const overview = deriveThreadSubagentsOverview({
@@ -934,6 +946,39 @@ function EnabledThreadSubagentsPanel({ threadRef }: { readonly threadRef: Scoped
   for (const provider of providers ?? []) {
     providersByInstanceId.set(provider.instanceId, provider);
   }
+  const activeParentRun = projection ? resolveActiveThreadRun(projection) : null;
+  const parentStatus = mapParentRunStatus(
+    activeParentRun?.status ?? currentShell?.activityRunStatus ?? currentShell?.status ?? null,
+  );
+  const accountActivity = deriveAccountModelActivity({
+    environmentId,
+    providers,
+    providersByEnvironment,
+    rows: overview.rows,
+    workflowMemberDescendants: overview.workflowMemberDescendants,
+    parentModelSelection: currentThread?.modelSelection ?? null,
+    parentStatus,
+    parentUpdatedAt:
+      activeParentRun?.startedAt ??
+      currentShell?.activityRunStartedAt ??
+      currentShell?.updatedAt ??
+      null,
+  });
+  const filteredRows = selectedFilter
+    ? filterRowsKeepingAncestors(overview.rows, (row) =>
+        matchesModelFilter(
+          row,
+          environmentId,
+          selectedFilter,
+          providersByEnvironment,
+          overview.workflowMemberDescendants,
+        ),
+      )
+    : overview.rows;
+  const toggleModelFilter = useStableCallback((filter: ModelFilterKey) => {
+    setSelectedFilter((current) => (isSameModelFilter(current, filter) ? null : filter));
+  });
+  const clearModelFilter = useStableCallback(() => setSelectedFilter(null));
   const openInMain = (targetThreadId: ThreadId) => {
     if (targetThreadId === threadId) return;
     void navigate({
@@ -966,36 +1011,50 @@ function EnabledThreadSubagentsPanel({ threadRef }: { readonly threadRef: Scoped
           (currentShell?.pendingBackgroundTasks.some((task) => task.kind === "subagent") ??
             false)));
     return (
-      <div className="flex h-full flex-col items-center justify-center gap-2 p-6 text-center">
-        {loadingEmpty ? (
-          <>
-            <Spinner size="sm" />
-            <p className="text-xs text-muted-foreground">
-              <T>Loading…</T>
-            </p>
-          </>
-        ) : (
-          <>
-            <BotIcon aria-hidden className="size-6 text-muted-foreground/60" />
-            <p className="text-sm font-medium">
-              {familyReadState === "failed" ? (
-                <T>Could not load subagents</T>
-              ) : (
-                <T>No subagents yet</T>
-              )}
-            </p>
-            {familyReadState === "failed" ? (
-              <Button
-                size="xs"
-                variant="outline"
-                onClick={() => threadFamilies.refresh(appAtomRegistry, environmentId, threadId)}
-              >
-                <T>Retry</T>
-              </Button>
-            ) : null}
-          </>
-        )}
-      </div>
+      <TooltipProvider>
+        <div data-testid="thread-subagents-panel" className="flex h-full min-h-0 flex-col">
+          <SubagentAccountMatrix
+            snapshot={accountActivity}
+            selectedFilter={selectedFilter}
+            onToggleFilter={toggleModelFilter}
+            onClearFilter={clearModelFilter}
+          />
+          <div
+            className={cn(
+              "flex min-h-0 flex-1 flex-col items-center justify-center gap-2 p-6 text-center",
+            )}
+          >
+            {loadingEmpty ? (
+              <>
+                <Spinner size="sm" />
+                <p className="text-xs text-muted-foreground">
+                  <T>Loading…</T>
+                </p>
+              </>
+            ) : (
+              <>
+                <BotIcon aria-hidden className="size-6 text-muted-foreground/60" />
+                <p className="text-sm font-medium">
+                  {familyReadState === "failed" ? (
+                    <T>Could not load subagents</T>
+                  ) : (
+                    <T>No subagents yet</T>
+                  )}
+                </p>
+                {familyReadState === "failed" ? (
+                  <Button
+                    size="xs"
+                    variant="outline"
+                    onClick={() => threadFamilies.refresh(appAtomRegistry, environmentId, threadId)}
+                  >
+                    <T>Retry</T>
+                  </Button>
+                ) : null}
+              </>
+            )}
+          </div>
+        </div>
+      </TooltipProvider>
     );
   }
 
@@ -1044,6 +1103,12 @@ function EnabledThreadSubagentsPanel({ threadRef }: { readonly threadRef: Scoped
         }}
       >
         <div data-testid="thread-subagents-panel" className="flex h-full min-h-0 flex-col">
+          <SubagentAccountMatrix
+            snapshot={accountActivity}
+            selectedFilter={selectedFilter}
+            onToggleFilter={toggleModelFilter}
+            onClearFilter={clearModelFilter}
+          />
           <ScrollArea scrollFade className="min-h-0 flex-1">
             <div
               ref={(node) =>
@@ -1053,18 +1118,33 @@ function EnabledThreadSubagentsPanel({ threadRef }: { readonly threadRef: Scoped
               }
               className="flex flex-col p-1.5"
             >
-              {/* A long-running thread keeps every agent it ever started; only the rows in view
-                are mounted. */}
-              <LegendList<ThreadSubagentOverviewRow>
-                role="list"
-                aria-label={gt`Subagents`}
-                scrollElement={scrollElement}
-                data={overview.rows}
-                keyExtractor={(row) => row.key}
-                renderItem={({ item: row }) => <SubagentRowItem row={row} />}
-                estimatedItemSize={48}
-                drawDistance={480}
-              />
+              {selectedFilter && filteredRows.length === 0 ? (
+                <div
+                  className={cn(
+                    "flex flex-col items-center justify-center gap-2 px-4 py-8 text-center",
+                  )}
+                >
+                  <p className="text-xs text-muted-foreground">
+                    <T>No subagents match the selected model.</T>
+                  </p>
+                  <Button size="xs" variant="outline" onClick={clearModelFilter}>
+                    <T>Clear filter</T>
+                  </Button>
+                </div>
+              ) : (
+                /* A long-running thread keeps every agent it ever started; only the rows in view
+                  are mounted. */
+                <LegendList<ThreadSubagentOverviewRow>
+                  role="list"
+                  aria-label={gt`Subagents`}
+                  scrollElement={scrollElement}
+                  data={filteredRows}
+                  keyExtractor={(row) => row.key}
+                  renderItem={({ item: row }) => <SubagentRowItem row={row} />}
+                  estimatedItemSize={48}
+                  drawDistance={480}
+                />
+              )}
               {familyReadState === "failed" ? (
                 <div className="mt-2 flex items-center justify-between gap-2 border-t border-border/60 px-2 pt-2 text-xs text-muted-foreground">
                   <span className="min-w-0 truncate">
@@ -1084,6 +1164,14 @@ function EnabledThreadSubagentsPanel({ threadRef }: { readonly threadRef: Scoped
 
           <footer className="flex items-center justify-between border-t border-border/60 px-2.5 py-1.5 text-2xs text-muted-foreground">
             <span className="min-w-0 truncate tabular-nums">
+              {selectedFilter ? (
+                <>
+                  <T>
+                    Showing <Var>{filteredRows.length}</Var> of <Var>{overview.rows.length}</Var>
+                  </T>
+                  {" · "}
+                </>
+              ) : null}
               {summarizeSubagentStatuses(overview.statuses, m)}
               {" · "}
               {gt`${plural(
