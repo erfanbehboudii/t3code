@@ -26,6 +26,31 @@ jobs:
           git sparse-checkout set --no-cone '/*' '!/.repos/'
           git checkout --detach FETCH_HEAD
 
+      - name: Select Xcode 26 or skip optional Apple Speech helper
+        shell: bash
+        run: |
+          set -euo pipefail
+          ls -d /Applications/Xcode*.app || true
+          X26="$(ls -d /Applications/Xcode_26*.app 2>/dev/null | head -n 1 || true)"
+          if [[ -n "$X26" ]]; then
+            echo "Selecting $X26"
+            sudo xcode-select -s "$X26/Contents/Developer"
+          else
+            echo "Xcode 26 not installed on macos-15; skipping optional Apple Speech helper build in runner."
+            cat > apps/desktop/scripts/build-apple-speech.mjs <<'EOF'
+          import * as NodeFS from "node:fs";
+          import * as NodePath from "node:path";
+          import * as NodeUtil from "node:util";
+          const { values } = NodeUtil.parseArgs({
+            options: { output: { type: "string" }, arch: { type: "string", default: process.arch } },
+          });
+          if (values.output) {
+            NodeFS.mkdirSync(NodePath.dirname(values.output), { recursive: true });
+            NodeFS.writeFileSync(values.output, "");
+          }
+          EOF
+          fi
+
       - name: Setup Vite+
         uses: voidzero-dev/setup-vp@250f29ce396baf5e8f24498e17c0dfdebabc26eb
         with:
