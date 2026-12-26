@@ -36,14 +36,20 @@ jobs:
       - name: Install dependencies
         run: vp install --filter=t3... --filter=@t3tools/web... --filter=@t3tools/desktop... --filter=@t3tools/scripts...
 
+      - name: Configure public env
+        run: cp .env.example .env
+
       - name: Generate web i18n catalogs
         run: cd apps/web && vp run i18n:generate
 
       - name: Test account model activity logic
         run: vp test run packages/client-runtime/src/state/accountModelActivity.test.ts
 
-      - name: Check changed files
-        run: vp run check packages/client-runtime/package.json packages/client-runtime/src/state/accountModelActivity.ts packages/client-runtime/src/state/accountModelActivity.test.ts apps/web/src/components/chat/SubagentAccountMatrix.tsx apps/web/src/components/chat/ThreadSubagentsPanel.tsx
+      - name: Check changed files (effect-tsgo vp check)
+        run: ./node_modules/.bin/effect-tsgo vp check packages/client-runtime/package.json packages/client-runtime/src/state/accountModelActivity.ts packages/client-runtime/src/state/accountModelActivity.test.ts apps/web/src/components/chat/SubagentAccountMatrix.tsx apps/web/src/components/chat/ThreadSubagentsPanel.tsx
+
+      - name: Build web production bundle
+        run: vp run --filter @t3tools/web build
 
   build-mac-arm64:
     runs-on: macos-15
