@@ -1,4 +1,4 @@
-name: Build Mac arm64 DMG
+name: Verify and Build Web
 
 on:
   workflow_dispatch:
@@ -33,8 +33,8 @@ jobs:
           cache: true
           run-install: false
 
-      - name: Install dependencies
-        run: vp install --filter=t3... --filter=@t3tools/web... --filter=@t3tools/desktop... --filter=@t3tools/scripts...
+      - name: Install dependencies (full workspace for lint/typecheck)
+        run: vp install
 
       - name: Configure public env
         run: cp .env.example .env
@@ -45,7 +45,7 @@ jobs:
       - name: Test account model activity logic
         run: vp test run packages/client-runtime/src/state/accountModelActivity.test.ts
 
-      - name: Format and check changed files
+      - name: Format and run full check on changed files
         run: |
           ./node_modules/.bin/effect-tsgo vp fmt packages/client-runtime/src/state/accountModelActivity.ts packages/client-runtime/src/state/accountModelActivity.test.ts apps/web/src/components/chat/SubagentAccountMatrix.tsx apps/web/src/components/chat/ThreadSubagentsPanel.tsx
           ./node_modules/.bin/effect-tsgo vp check packages/client-runtime/package.json packages/client-runtime/src/state/accountModelActivity.ts packages/client-runtime/src/state/accountModelActivity.test.ts apps/web/src/components/chat/SubagentAccountMatrix.tsx apps/web/src/components/chat/ThreadSubagentsPanel.tsx
@@ -53,45 +53,9 @@ jobs:
       - name: Build web production bundle
         run: vp run --filter @t3tools/web build
 
-  build-mac-arm64:
-    runs-on: macos-14
-    timeout-minutes: 45
-    steps:
-      - name: Checkout
-        shell: bash
-        env:
-          GIT_TERMINAL_PROMPT: "0"
-        run: |
-          set -euo pipefail
-          git init .
-          git remote add origin "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}.git"
-          git fetch --no-tags --depth=1 origin "${GITHUB_SHA}"
-          git sparse-checkout set --no-cone '/*' '!/.repos/'
-          git checkout --detach FETCH_HEAD
-
-      - name: Setup Vite+
-        uses: voidzero-dev/setup-vp@250f29ce396baf5e8f24498e17c0dfdebabc26eb
-        with:
-          node-version-file: package.json
-          cache: true
-          run-install: false
-
-      - name: Install dependencies
-        run: vp install --filter=t3... --filter=@t3tools/web... --filter=@t3tools/desktop... --filter=@t3tools/scripts...
-
-      - name: Configure public env
-        run: cp .env.example .env
-
-      - name: Generate web i18n catalogs
-        run: cd apps/web && vp run i18n:generate
-
-      - name: Build macOS arm64 DMG (unsigned)
-        run: vp run dist:desktop:artifact --platform mac --target dmg --arch arm64
-
-      - name: Upload DMG artifact
+      - name: Upload web dist artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: T3-Code-mac-arm64-dmg
-          path: release/*.dmg
+          name: T3-Code-web-dist
+          path: apps/web/dist
           if-no-files-found: error
-          compression-level: 0
